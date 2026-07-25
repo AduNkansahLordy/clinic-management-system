@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Add New Member — Bright Path Clinic</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<div class="auth-page">
+  <div class="auth-card wide">
+    <div class="auth-card-header">
+      <div class="crest">BP</div>
+      <h2>Register a New Member</h2>
+      <p>Administrator-only account creation</p>
+    </div>
+    <div class="auth-card-body">
+      <div class="form-alert" id="alert-box"></div>
+      <div class="form-alert show info" id="verifying-box">Checking administrator authorization...</div>
+
+      <form id="signup-form" class="hidden">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="full_name">Full Name</label>
+            <input type="text" id="full_name" required />
+          </div>
+          <div class="form-group">
+            <label for="role">Role</label>
+            <select id="role" required>
+              <option value="">Select role</option>
+              <option value="Administrator">Administrator</option>
+              <option value="Doctor">Doctor</option>
+              <option value="Nurse">Nurse</option>
+              <option value="Receptionist">Receptionist</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" required />
+          </div>
+          <div class="form-group">
+            <label for="email">Email (optional)</label>
+            <input type="email" id="email" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" required />
+            <div class="hint">At least 6 characters.</div>
+          </div>
+          <div class="form-group">
+            <label for="confirm_password">Confirm Password</label>
+            <input type="password" id="confirm_password" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="signup-btn">Create Account</button>
+      </form>
+
+      <div class="auth-note" id="admin-note"></div>
+      <div class="auth-links"><a href="/login">&larr; Back to sign in</a></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/common.js"></script>
+<script>
+  const alertBox = document.getElementById("alert-box");
+  const verifyingBox = document.getElementById("verifying-box");
+  const form = document.getElementById("signup-form");
+  const adminNote = document.getElementById("admin-note");
+
+  function showAlert(message, type) {
+    alertBox.textContent = message;
+    alertBox.className = "form-alert show " + type;
+  }
+
+  (async function checkAuthorization() {
+    const data = await apiRequest("/api/session");
+    verifyingBox.classList.add("hidden");
+
+    if (!data.authenticated && !data.admin_verified) {
+      // Neither signed in nor freshly verified as admin.
+    }
+
+    if (!data.admin_verified) {
+      showAlert("Administrator verification is required before you can sign up a new member.", "error");
+      adminNote.textContent = "You will be redirected to the verification page.";
+      adminNote.style.display = "block";
+      setTimeout(() => { window.location.href = "/verify-admin"; }, 1600);
+      return;
+    }
+
+    form.classList.remove("hidden");
+    adminNote.textContent = "You are creating this account as the verified administrator. New members can sign in immediately using the credentials you set below.";
+  })();
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    alertBox.className = "form-alert";
+
+    const full_name = document.getElementById("full_name").value.trim();
+    const role = document.getElementById("role").value;
+    const username = document.getElementById("username").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const confirm_password = document.getElementById("confirm_password").value;
+
+    if (password !== confirm_password) {
+      showAlert("Passwords do not match.", "error");
+      return;
+    }
+
+    const btn = document.getElementById("signup-btn");
+    btn.disabled = true;
+    btn.textContent = "Creating account...";
+
+    const data = await apiRequest("/api/signup", {
+      method: "POST",
+      body: JSON.stringify({ full_name, role, username, email, password }),
+    });
+
+    if (data.success) {
+      showAlert("Account created successfully for " + full_name + ".", "success");
+      form.reset();
+    } else {
+      showAlert(data.message || "Unable to create account.", "error");
+    }
+    btn.disabled = false;
+    btn.textContent = "Create Account";
+  });
+</script>
+
+</body>
+</html>

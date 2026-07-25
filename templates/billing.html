@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Billing — Bright Path Clinic</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+  {% include "_sidebar.html" %}
+
+  <div class="main-area">
+    <div class="topbar">
+      <div>
+        <h1>Billing</h1>
+        <div class="topbar-sub">Charges, payments and outstanding balances</div>
+      </div>
+      <button class="btn btn-primary" id="btn-new-bill">+ New Bill</button>
+    </div>
+
+    <div class="page-content">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="s-label">Total Billed</div>
+          <div class="s-value" id="stat-total">—</div>
+        </div>
+        <div class="stat-card navy">
+          <div class="s-label">Collected</div>
+          <div class="s-value" id="stat-paid">—</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="s-label">Outstanding</div>
+          <div class="s-value" id="stat-outstanding">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-toolbar">
+            <select id="status-filter" class="search-input">
+              <option value="">All Statuses</option>
+              <option value="Paid">Paid</option>
+              <option value="Unpaid">Unpaid</option>
+              <option value="Partial">Partial</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Patient</th><th>Description</th><th>Amount</th><th>Method</th><th>Date</th><th>Status</th><th></th></tr>
+              </thead>
+              <tbody id="billing-body">
+                <tr><td colspan="7" class="empty-state">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bill Modal -->
+<div class="modal-overlay" id="bill-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="modal-title">New Bill</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-alert" id="modal-alert"></div>
+      <form id="bill-form">
+        <input type="hidden" id="bill-id" />
+        <div class="form-group">
+          <label for="patient_id">Patient</label>
+          <select id="patient_id" required>
+            <option value="">Select patient</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="description">Description</label>
+          <input type="text" id="description" placeholder="e.g. Consultation fee, Lab tests..." required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="amount">Amount (GHS)</label>
+            <input type="number" id="amount" min="0" step="0.01" required />
+          </div>
+          <div class="form-group">
+            <label for="status">Status</label>
+            <select id="status">
+              <option value="Unpaid">Unpaid</option>
+              <option value="Partial">Partial</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="payment_method">Payment Method</label>
+          <select id="payment_method">
+            <option value="">Select method</option>
+            <option value="Cash">Cash</option>
+            <option value="Mobile Money">Mobile Money</option>
+            <option value="Card">Card</option>
+            <option value="Insurance">Insurance</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="modal-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="modal-save" type="button">Save Bill</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/common.js"></script>
+<script>
+  let allBills = [];
+  let editingId = null;
+
+  const modal = document.getElementById("bill-modal");
+  const modalAlert = document.getElementById("modal-alert");
+
+  async function loadPatientsDropdown() {
+    const data = await apiRequest("/api/patients");
+    if (data.success) {
+      document.getElementById("patient_id").innerHTML = '<option value="">Select patient</option>' + data.patients.map(p =>
+        `<option value="${p.id}">${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</option>`
+      ).join("");
+    }
+  }
+
+  function openModal(bill) {
+    document.getElementById("bill-form").reset();
+    modalAlert.className = "form-alert";
+    if (bill) {
+      editingId = bill.id;
+      document.getElementById("modal-title").textContent = "Edit Bill";
+      document.getElementById("bill-id").value = bill.id;
+      document.getElementById("patient_id").value = bill.patient_id;
+      document.getElementById("patient_id").disabled = true;
+      document.getElementById("description").value = bill.description || "";
+      document.getElementById("amount").value = bill.amount;
+      document.getElementById("status").value = bill.status;
+      document.getElementById("payment_method").value = bill.payment_method || "";
+    } else {
+      editingId = null;
+      document.getElementById("modal-title").textContent = "New Bill";
+      document.getElementById("patient_id").disabled = false;
+    }
+    modal.classList.add("show");
+  }
+  function closeModal() { modal.classList.remove("show"); }
+
+  document.getElementById("btn-new-bill").addEventListener("click", () => openModal(null));
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-cancel").addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+  document.getElementById("modal-save").addEventListener("click", async () => {
+    const patient_id = document.getElementById("patient_id").value;
+    const description = document.getElementById("description").value.trim();
+    const amount = document.getElementById("amount").value;
+
+    if (!patient_id || !description || !amount) {
+      modalAlert.textContent = "Patient, description and amount are required.";
+      modalAlert.className = "form-alert show error";
+      return;
+    }
+
+    const payload = {
+      patient_id, description, amount,
+      status: document.getElementById("status").value,
+      payment_method: document.getElementById("payment_method").value,
+    };
+
+    let data;
+    if (editingId) {
+      data = await apiRequest("/api/billing/" + editingId, { method: "PUT", body: JSON.stringify(payload) });
+    } else {
+      data = await apiRequest("/api/billing", { method: "POST", body: JSON.stringify(payload) });
+    }
+
+    if (data.success) {
+      closeModal();
+      showToast(data.message, "success");
+      loadBilling();
+    } else {
+      modalAlert.textContent = data.message || "Unable to save bill.";
+      modalAlert.className = "form-alert show error";
+    }
+  });
+
+  function statusBadge(status) {
+    if (status === "Paid") return '<span class="badge badge-success">Paid</span>';
+    if (status === "Partial") return '<span class="badge badge-warn">Partial</span>';
+    return '<span class="badge badge-danger">Unpaid</span>';
+  }
+
+  function renderBilling(list) {
+    const body = document.getElementById("billing-body");
+    if (list.length === 0) {
+      body.innerHTML = '<tr><td colspan="7" class="empty-state">No billing records found.</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(b => `
+      <tr>
+        <td><strong>${escapeHtml(b.first_name)} ${escapeHtml(b.last_name)}</strong></td>
+        <td>${escapeHtml(b.description)}</td>
+        <td>${formatCurrency(b.amount)}</td>
+        <td>${escapeHtml(b.payment_method || "-")}</td>
+        <td>${formatDate(b.billing_date)}</td>
+        <td>${statusBadge(b.status)}</td>
+        <td>
+          <div class="actions-cell">
+            <button class="icon-btn" onclick="editBill(${b.id})">Edit</button>
+            <button class="icon-btn danger" onclick="deleteBill(${b.id})">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  window.editBill = function (id) {
+    const b = allBills.find(x => x.id === id);
+    if (b) openModal(b);
+  };
+
+  window.deleteBill = async function (id) {
+    if (!confirm("Delete this billing entry?")) return;
+    const data = await apiRequest("/api/billing/" + id, { method: "DELETE" });
+    if (data.success) {
+      showToast(data.message, "success");
+      loadBilling();
+    } else {
+      showToast(data.message || "Unable to delete bill.", "error");
+    }
+  };
+
+  function updateStats(list) {
+    const total = list.reduce((s, b) => s + Number(b.amount), 0);
+    const paid = list.filter(b => b.status === "Paid").reduce((s, b) => s + Number(b.amount), 0);
+    const outstanding = total - paid;
+    document.getElementById("stat-total").textContent = formatCurrency(total);
+    document.getElementById("stat-paid").textContent = formatCurrency(paid);
+    document.getElementById("stat-outstanding").textContent = formatCurrency(outstanding);
+  }
+
+  function applyFilter() {
+    const status = document.getElementById("status-filter").value;
+    const filtered = status ? allBills.filter(b => b.status === status) : allBills;
+    renderBilling(filtered);
+  }
+  document.getElementById("status-filter").addEventListener("change", applyFilter);
+
+  async function loadBilling() {
+    const data = await apiRequest("/api/billing");
+    if (data.success) {
+      allBills = data.bills;
+      updateStats(allBills);
+      applyFilter();
+    }
+  }
+
+  (async function () {
+    await requireSession();
+    await loadPatientsDropdown();
+    loadBilling();
+  })();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Medical Records — Bright Path Clinic</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+  {% include "_sidebar.html" %}
+
+  <div class="main-area">
+    <div class="topbar">
+      <div>
+        <h1>Electronic Medical Records</h1>
+        <div class="topbar-sub">Diagnosis, treatment and prescription history by visit</div>
+      </div>
+      <button class="btn btn-primary" id="btn-new-record">+ Add Record</button>
+    </div>
+
+    <div class="page-content">
+      <div class="card">
+        <div class="card-body">
+          <div class="table-toolbar">
+            <select id="patient-filter" class="search-input">
+              <option value="">All Patients</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Patient</th><th>Visit Date</th><th>Diagnosis</th><th>Doctor</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="records-body">
+                <tr><td colspan="5" class="empty-state">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Record Modal (create) -->
+<div class="modal-overlay" id="record-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Add Medical Record</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-alert" id="modal-alert"></div>
+      <form id="record-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="patient_id">Patient</label>
+            <select id="patient_id" required>
+              <option value="">Select patient</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="visit_date">Visit Date</label>
+            <input type="date" id="visit_date" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="doctor_name">Attending Doctor</label>
+          <input type="text" id="doctor_name" placeholder="e.g. Dr. Mensah" />
+        </div>
+        <div class="form-group">
+          <label for="diagnosis">Diagnosis</label>
+          <textarea id="diagnosis"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="treatment">Treatment</label>
+          <textarea id="treatment"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="prescription">Prescription</label>
+          <textarea id="prescription"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="notes">Additional Notes</label>
+          <textarea id="notes"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="modal-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="modal-save" type="button">Save Record</button>
+    </div>
+  </div>
+</div>
+
+<!-- View Modal -->
+<div class="modal-overlay" id="view-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Visit Record</h3>
+      <button class="modal-close" id="view-close">&times;</button>
+    </div>
+    <div class="modal-body" id="view-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="view-close-btn" type="button">Close</button>
+      <button class="btn btn-danger" id="view-delete-btn" type="button">Delete Record</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/common.js"></script>
+<script>
+  let allRecords = [];
+  let currentViewId = null;
+
+  const recordModal = document.getElementById("record-modal");
+  const viewModal = document.getElementById("view-modal");
+  const modalAlert = document.getElementById("modal-alert");
+
+  async function loadPatientsDropdowns() {
+    const data = await apiRequest("/api/patients");
+    if (data.success) {
+      const options = data.patients.map(p =>
+        `<option value="${p.id}">${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</option>`
+      ).join("");
+      document.getElementById("patient_id").innerHTML = '<option value="">Select patient</option>' + options;
+      document.getElementById("patient-filter").innerHTML = '<option value="">All Patients</option>' + options;
+    }
+  }
+
+  function openRecordModal() {
+    document.getElementById("record-form").reset();
+    modalAlert.className = "form-alert";
+    recordModal.classList.add("show");
+  }
+  function closeRecordModal() { recordModal.classList.remove("show"); }
+
+  document.getElementById("btn-new-record").addEventListener("click", openRecordModal);
+  document.getElementById("modal-close").addEventListener("click", closeRecordModal);
+  document.getElementById("modal-cancel").addEventListener("click", closeRecordModal);
+  recordModal.addEventListener("click", (e) => { if (e.target === recordModal) closeRecordModal(); });
+
+  document.getElementById("modal-save").addEventListener("click", async () => {
+    const patient_id = document.getElementById("patient_id").value;
+    const visit_date = document.getElementById("visit_date").value;
+    if (!patient_id || !visit_date) {
+      modalAlert.textContent = "Patient and visit date are required.";
+      modalAlert.className = "form-alert show error";
+      return;
+    }
+    const payload = {
+      patient_id, visit_date,
+      doctor_name: document.getElementById("doctor_name").value.trim(),
+      diagnosis: document.getElementById("diagnosis").value.trim(),
+      treatment: document.getElementById("treatment").value.trim(),
+      prescription: document.getElementById("prescription").value.trim(),
+      notes: document.getElementById("notes").value.trim(),
+    };
+    const data = await apiRequest("/api/records", { method: "POST", body: JSON.stringify(payload) });
+    if (data.success) {
+      closeRecordModal();
+      showToast(data.message, "success");
+      loadRecords();
+    } else {
+      modalAlert.textContent = data.message || "Unable to save record.";
+      modalAlert.className = "form-alert show error";
+    }
+  });
+
+  function openViewModal(r) {
+    currentViewId = r.id;
+    document.getElementById("view-body").innerHTML = `
+      <div class="form-group"><label>Patient</label><p>${escapeHtml(r.first_name)} ${escapeHtml(r.last_name)}</p></div>
+      <div class="form-group"><label>Visit Date</label><p>${formatDate(r.visit_date)}</p></div>
+      <div class="form-group"><label>Attending Doctor</label><p>${escapeHtml(r.doctor_name || "-")}</p></div>
+      <div class="form-group"><label>Diagnosis</label><p>${escapeHtml(r.diagnosis || "-")}</p></div>
+      <div class="form-group"><label>Treatment</label><p>${escapeHtml(r.treatment || "-")}</p></div>
+      <div class="form-group"><label>Prescription</label><p>${escapeHtml(r.prescription || "-")}</p></div>
+      <div class="form-group"><label>Additional Notes</label><p>${escapeHtml(r.notes || "-")}</p></div>
+    `;
+    viewModal.classList.add("show");
+  }
+  function closeViewModal() { viewModal.classList.remove("show"); }
+
+  document.getElementById("view-close").addEventListener("click", closeViewModal);
+  document.getElementById("view-close-btn").addEventListener("click", closeViewModal);
+  viewModal.addEventListener("click", (e) => { if (e.target === viewModal) closeViewModal(); });
+
+  document.getElementById("view-delete-btn").addEventListener("click", async () => {
+    if (!currentViewId) return;
+    if (!confirm("Delete this medical record?")) return;
+    const data = await apiRequest("/api/records/" + currentViewId, { method: "DELETE" });
+    if (data.success) {
+      showToast(data.message, "success");
+      closeViewModal();
+      loadRecords();
+    } else {
+      showToast(data.message || "Unable to delete record.", "error");
+    }
+  });
+
+  function renderRecords(list) {
+    const body = document.getElementById("records-body");
+    if (list.length === 0) {
+      body.innerHTML = '<tr><td colspan="5" class="empty-state">No medical records found.</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(r => `
+      <tr>
+        <td><strong>${escapeHtml(r.first_name)} ${escapeHtml(r.last_name)}</strong></td>
+        <td>${formatDate(r.visit_date)}</td>
+        <td>${escapeHtml((r.diagnosis || "-").slice(0, 60))}</td>
+        <td>${escapeHtml(r.doctor_name || "-")}</td>
+        <td><div class="actions-cell"><button class="icon-btn" onclick="viewRecord(${r.id})">View</button></div></td>
+      </tr>
+    `).join("");
+  }
+
+  window.viewRecord = function (id) {
+    const r = allRecords.find(x => x.id === id);
+    if (r) openViewModal(r);
+  };
+
+  async function loadRecords() {
+    const filterId = document.getElementById("patient-filter").value;
+    const q = filterId ? "?patient_id=" + filterId : "";
+    const data = await apiRequest("/api/records" + q);
+    if (data.success) {
+      allRecords = data.records;
+      renderRecords(allRecords);
+    }
+  }
+
+  document.getElementById("patient-filter").addEventListener("change", loadRecords);
+
+  (async function () {
+    await requireSession();
+    await loadPatientsDropdowns();
+    loadRecords();
+  })();
+</script>
+
+</body>
+</html>

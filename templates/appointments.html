@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Appointments — Bright Path Clinic</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+  {% include "_sidebar.html" %}
+
+  <div class="main-area">
+    <div class="topbar">
+      <div>
+        <h1>Appointments</h1>
+        <div class="topbar-sub">Schedule and track patient appointments</div>
+      </div>
+      <button class="btn btn-primary" id="btn-new-appt">+ Schedule Appointment</button>
+    </div>
+
+    <div class="page-content">
+      <div class="card">
+        <div class="card-body">
+          <div class="table-toolbar">
+            <select id="status-filter" class="search-input">
+              <option value="">All Statuses</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Patient</th><th>Doctor</th><th>Date</th><th>Time</th><th>Reason</th><th>Status</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="appts-body">
+                <tr><td colspan="7" class="empty-state">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Appointment Modal -->
+<div class="modal-overlay" id="appt-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="modal-title">Schedule Appointment</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-alert" id="modal-alert"></div>
+      <form id="appt-form">
+        <input type="hidden" id="appt-id" />
+        <div class="form-group">
+          <label for="patient_id">Patient</label>
+          <select id="patient_id" required>
+            <option value="">Select patient</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="doctor_name">Doctor</label>
+          <input type="text" id="doctor_name" placeholder="e.g. Dr. Mensah" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="appointment_date">Date</label>
+            <input type="date" id="appointment_date" required />
+          </div>
+          <div class="form-group">
+            <label for="appointment_time">Time</label>
+            <input type="time" id="appointment_time" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="reason">Reason for Visit</label>
+          <input type="text" id="reason" placeholder="e.g. Routine check-up" />
+        </div>
+        <div class="form-group" id="status-group" style="display:none;">
+          <label for="status">Status</label>
+          <select id="status">
+            <option value="Scheduled">Scheduled</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="notes">Notes</label>
+          <textarea id="notes"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="modal-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="modal-save" type="button">Save Appointment</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/common.js"></script>
+<script>
+  let allAppointments = [];
+  let allPatientsList = [];
+  let editingId = null;
+
+  const modal = document.getElementById("appt-modal");
+  const modalAlert = document.getElementById("modal-alert");
+
+  async function loadPatientsDropdown() {
+    const data = await apiRequest("/api/patients");
+    if (data.success) {
+      allPatientsList = data.patients;
+      const select = document.getElementById("patient_id");
+      select.innerHTML = '<option value="">Select patient</option>' + allPatientsList.map(p =>
+        `<option value="${p.id}">${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</option>`
+      ).join("");
+    }
+  }
+
+  function openModal(appt) {
+    document.getElementById("appt-form").reset();
+    modalAlert.className = "form-alert";
+    if (appt) {
+      editingId = appt.id;
+      document.getElementById("modal-title").textContent = "Edit Appointment";
+      document.getElementById("appt-id").value = appt.id;
+      document.getElementById("patient_id").value = appt.patient_id;
+      document.getElementById("doctor_name").value = appt.doctor_name || "";
+      document.getElementById("appointment_date").value = appt.appointment_date || "";
+      document.getElementById("appointment_time").value = appt.appointment_time || "";
+      document.getElementById("reason").value = appt.reason || "";
+      document.getElementById("status").value = appt.status || "Scheduled";
+      document.getElementById("notes").value = appt.notes || "";
+      document.getElementById("status-group").style.display = "block";
+    } else {
+      editingId = null;
+      document.getElementById("modal-title").textContent = "Schedule Appointment";
+      document.getElementById("status-group").style.display = "none";
+    }
+    modal.classList.add("show");
+  }
+
+  function closeModal() { modal.classList.remove("show"); }
+
+  document.getElementById("btn-new-appt").addEventListener("click", () => openModal(null));
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-cancel").addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+  document.getElementById("modal-save").addEventListener("click", async () => {
+    const patient_id = document.getElementById("patient_id").value;
+    const doctor_name = document.getElementById("doctor_name").value.trim();
+    const appointment_date = document.getElementById("appointment_date").value;
+    const appointment_time = document.getElementById("appointment_time").value;
+
+    if (!patient_id || !doctor_name || !appointment_date || !appointment_time) {
+      modalAlert.textContent = "Patient, doctor, date and time are required.";
+      modalAlert.className = "form-alert show error";
+      return;
+    }
+
+    const payload = {
+      patient_id, doctor_name, appointment_date, appointment_time,
+      reason: document.getElementById("reason").value.trim(),
+      status: document.getElementById("status").value,
+      notes: document.getElementById("notes").value.trim(),
+    };
+
+    let data;
+    if (editingId) {
+      data = await apiRequest("/api/appointments/" + editingId, { method: "PUT", body: JSON.stringify(payload) });
+    } else {
+      data = await apiRequest("/api/appointments", { method: "POST", body: JSON.stringify(payload) });
+    }
+
+    if (data.success) {
+      closeModal();
+      showToast(data.message, "success");
+      loadAppointments();
+    } else {
+      modalAlert.textContent = data.message || "Unable to save appointment.";
+      modalAlert.className = "form-alert show error";
+    }
+  });
+
+  function statusBadge(status) {
+    if (status === "Completed") return '<span class="badge badge-success">Completed</span>';
+    if (status === "Cancelled") return '<span class="badge badge-danger">Cancelled</span>';
+    return '<span class="badge badge-teal">Scheduled</span>';
+  }
+
+  function renderAppointments(list) {
+    const body = document.getElementById("appts-body");
+    if (list.length === 0) {
+      body.innerHTML = '<tr><td colspan="7" class="empty-state">No appointments found.</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(a => `
+      <tr>
+        <td><strong>${escapeHtml(a.first_name)} ${escapeHtml(a.last_name)}</strong></td>
+        <td>${escapeHtml(a.doctor_name)}</td>
+        <td>${formatDate(a.appointment_date)}</td>
+        <td>${escapeHtml(a.appointment_time)}</td>
+        <td>${escapeHtml(a.reason || "-")}</td>
+        <td>${statusBadge(a.status)}</td>
+        <td>
+          <div class="actions-cell">
+            <button class="icon-btn" onclick="editAppt(${a.id})">Edit</button>
+            <button class="icon-btn danger" onclick="deleteAppt(${a.id})">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  window.editAppt = function (id) {
+    const a = allAppointments.find(x => x.id === id);
+    if (a) openModal(a);
+  };
+
+  window.deleteAppt = async function (id) {
+    if (!confirm("Delete this appointment?")) return;
+    const data = await apiRequest("/api/appointments/" + id, { method: "DELETE" });
+    if (data.success) {
+      showToast(data.message, "success");
+      loadAppointments();
+    } else {
+      showToast(data.message || "Unable to delete appointment.", "error");
+    }
+  };
+
+  async function loadAppointments() {
+    const data = await apiRequest("/api/appointments");
+    if (data.success) {
+      allAppointments = data.appointments;
+      applyFilter();
+    }
+  }
+
+  function applyFilter() {
+    const status = document.getElementById("status-filter").value;
+    const filtered = status ? allAppointments.filter(a => a.status === status) : allAppointments;
+    renderAppointments(filtered);
+  }
+
+  document.getElementById("status-filter").addEventListener("change", applyFilter);
+
+  (async function () {
+    await requireSession();
+    await loadPatientsDropdown();
+    loadAppointments();
+  })();
+</script>
+
+</body>
+</html>

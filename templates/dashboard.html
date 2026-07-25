@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard — Bright Path Clinic</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+  {% include "_sidebar.html" %}
+
+  <div class="main-area">
+    <div class="topbar">
+      <div>
+        <h1>Dashboard</h1>
+        <div class="topbar-sub">Overview of clinic activity</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="s-label">Total Patients</div>
+          <div class="s-value" id="stat-patients">—</div>
+        </div>
+        <div class="stat-card gold">
+          <div class="s-label">Today's Appointments</div>
+          <div class="s-value" id="stat-today">—</div>
+        </div>
+        <div class="stat-card navy">
+          <div class="s-label">Upcoming Appointments</div>
+          <div class="s-value" id="stat-upcoming">—</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="s-label">Unpaid Bills</div>
+          <div class="s-value" id="stat-unpaid">—</div>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3>Upcoming Appointments</h3>
+            <a href="/appointments" class="icon-btn">View All</a>
+          </div>
+          <div class="card-body" style="padding:0;">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Patient</th><th>Doctor</th><th>Date</th><th>Time</th></tr>
+                </thead>
+                <tbody id="upcoming-body">
+                  <tr><td colspan="4" class="empty-state">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Recently Registered Patients</h3>
+            <a href="/patients" class="icon-btn">View All</a>
+          </div>
+          <div class="card-body" style="padding:0;">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Name</th><th>Phone</th><th>Registered</th></tr>
+                </thead>
+                <tbody id="recent-patients-body">
+                  <tr><td colspan="3" class="empty-state">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:22px;">
+        <div class="card-header">
+          <h3>Finance Snapshot</h3>
+        </div>
+        <div class="card-body">
+          <div class="stats-grid" style="margin-bottom:0;">
+            <div class="stat-card">
+              <div class="s-label">Revenue Collected</div>
+              <div class="s-value" id="stat-revenue">—</div>
+            </div>
+            <div class="stat-card danger">
+              <div class="s-label">Outstanding Balance</div>
+              <div class="s-value" id="stat-outstanding">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/common.js"></script>
+<script>
+  (async function () {
+    await requireSession();
+
+    const data = await apiRequest("/api/dashboard-stats");
+    if (!data.success) return;
+
+    document.getElementById("stat-patients").textContent = data.stats.total_patients;
+    document.getElementById("stat-today").textContent = data.stats.today_appointments;
+    document.getElementById("stat-upcoming").textContent = data.stats.upcoming_appointments;
+    document.getElementById("stat-unpaid").textContent = data.stats.unpaid_bills;
+    document.getElementById("stat-revenue").textContent = formatCurrency(data.stats.revenue);
+    document.getElementById("stat-outstanding").textContent = formatCurrency(data.stats.outstanding);
+
+    const upcomingBody = document.getElementById("upcoming-body");
+    if (data.upcoming_appointments.length === 0) {
+      upcomingBody.innerHTML = '<tr><td colspan="4" class="empty-state">No upcoming appointments.</td></tr>';
+    } else {
+      upcomingBody.innerHTML = data.upcoming_appointments.map(a => `
+        <tr>
+          <td>${escapeHtml(a.first_name)} ${escapeHtml(a.last_name)}</td>
+          <td>${escapeHtml(a.doctor_name)}</td>
+          <td>${formatDate(a.appointment_date)}</td>
+          <td>${escapeHtml(a.appointment_time)}</td>
+        </tr>
+      `).join("");
+    }
+
+    const recentBody = document.getElementById("recent-patients-body");
+    if (data.recent_patients.length === 0) {
+      recentBody.innerHTML = '<tr><td colspan="3" class="empty-state">No patients registered yet.</td></tr>';
+    } else {
+      recentBody.innerHTML = data.recent_patients.map(p => `
+        <tr>
+          <td>${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</td>
+          <td>${escapeHtml(p.phone || "-")}</td>
+          <td>${formatDate(p.created_at)}</td>
+        </tr>
+      `).join("");
+    }
+  })();
+</script>
+
+</body>
+</html>
