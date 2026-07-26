@@ -1,7 +1,7 @@
 /* ==========================================================================
    Clinic Management System — Stylesheet
    Palette: deep navy, teal accent, soft gold accent, warm off-white base
-   Typography: Times New Roman throughout
+   Typography: Aptos throughout
    ========================================================================== */
 
 :root {
@@ -42,7 +42,7 @@ html, body {
 }
 
 body {
-  font-family: "Times New Roman", Times, serif;
+  font-family:  "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   background: var(--off-white);
   color: var(--ink-900);
   min-height: 100vh;
@@ -51,7 +51,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: "Times New Roman", Times, serif;
+  font-family:  "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   color: var(--navy-950);
   font-weight: 700;
   margin: 0 0 0.5em 0;
@@ -215,7 +215,7 @@ img { max-width: 100%; }
   border: 1px solid rgba(255,255,255,0.3);
   color: #eef3f8;
   border-radius: 8px;
-  font-family: "Times New Roman", Times, serif;
+  font-family:  "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   font-size: 0.95rem;
   cursor: pointer;
 }
@@ -317,7 +317,7 @@ img { max-width: 100%; }
 
 .btn {
   display: inline-block;
-  font-family: "Times New Roman", Times, serif;
+  font-family:  "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   font-size: 1rem;
   font-weight: 700;
   padding: 11px 26px;
@@ -657,7 +657,7 @@ select,
 textarea {
   width: 100%;
   padding: 11px 13px;
-  font-family: "Times New Roman", Times, serif;
+  font-family: "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   font-size: 1rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -821,7 +821,7 @@ tbody tr:last-child td { border-bottom: none; }
   border-radius: 6px;
   padding: 6px 12px;
   font-size: 0.82rem;
-  font-family: "Times New Roman", Times, serif;
+  font-family: "Aptos", "Aptos Display", "Segoe UI", Calibri, Arial, sans-serif;
   cursor: pointer;
   color: var(--navy-900);
 }
